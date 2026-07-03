@@ -580,7 +580,25 @@
       paraBtn.classList.add("ra-visible");
     }
   }
+  // Keep the button around for a grace period after the cursor leaves a
+  // paragraph, so there's time to travel to it and click.
+  const HIDE_DELAY = 1500;
+  let hideTimer = 0;
+  function cancelHide() {
+    if (hideTimer) {
+      clearTimeout(hideTimer);
+      hideTimer = 0;
+    }
+  }
+  function scheduleHide() {
+    if (!btnVisible || hideTimer) return;
+    hideTimer = setTimeout(() => {
+      hideTimer = 0;
+      hideButton();
+    }, HIDE_DELAY);
+  }
   function hideButton() {
+    cancelHide();
     if (btnVisible && paraBtn) {
       btnVisible = false;
       paraBtn.classList.remove("ra-visible");
@@ -630,17 +648,20 @@
     (e) => {
       if (!settings.paraButtons) return;
       const t = e.target;
-      if (t === paraBtn || (t && t.closest && t.closest("[data-readaloud-ui]")))
-        return; // over our own UI — keep it up
+      if (t === paraBtn || (t && t.closest && t.closest("[data-readaloud-ui]"))) {
+        cancelHide(); // over our own UI — keep it up
+        return;
+      }
       const block = readableBlockFor(t);
       if (block) {
+        cancelHide();
         if (block !== hoverBlock) {
           hoverBlock = block;
           positionButton(block);
         }
         showButton();
       } else {
-        hideButton();
+        scheduleHide(); // linger before disappearing
       }
     },
     true
@@ -658,6 +679,8 @@
     capture: true,
   });
   window.addEventListener("resize", onScrollResize);
+  // Cursor left the page (into browser chrome) — start the grace timer too.
+  document.documentElement.addEventListener("mouseleave", scheduleHide);
 
   // ---- messages ----
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
