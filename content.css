@@ -1,0 +1,13 @@
+/* Highlight for the sentence currently being spoken.
+   Uses the CSS Custom Highlight API so we never mutate page DOM. */
+::highlight(readaloud-current) {
+  background-color: #fde68a; /* amber-200 */
+  color: #111827;            /* gray-900 */
+}
+
+@media (prefers-color-scheme: dark) {
+  ::highlight(readaloud-current) {
+    background-color: #92400e; /* amber-800 */
+    color: #fffbeb;            /* amber-50 */
+  }
+}
