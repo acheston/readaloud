@@ -13,6 +13,8 @@ no API keys, and nothing is sent to any server.
 
 - 🔊 **Read the whole page or a selection** — smart content extraction skips
   nav, headers, footers, and ads and reads the main article text.
+- ▶️ **Read from any paragraph** — hover a paragraph and a small play button
+  appears at its start; click it to begin reading from there.
 - ✨ **Live highlighting** — the sentence being spoken is highlighted (via the
   non-destructive CSS Custom Highlight API) and the page auto-scrolls to follow.
 - 🎛️ **Full control** — voice, speed, pitch, and volume, remembered across pages.

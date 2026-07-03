@@ -9,6 +9,7 @@
     volume: 1,
     autoScroll: true,
     highlight: true,
+    paraButtons: true,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -23,6 +24,7 @@
     volumeVal: $("volume-val"),
     highlight: $("highlight"),
     autoScroll: $("autoScroll"),
+    paraButtons: $("paraButtons"),
     preview: $("preview"),
     saved: $("saved"),
   };
@@ -79,6 +81,7 @@
       el.volume.value = s.volume;
       el.highlight.checked = !!s.highlight;
       el.autoScroll.checked = !!s.autoScroll;
+      el.paraButtons.checked = !!s.paraButtons;
       renderLabels();
       if (!populateVoices(s.voiceURI)) {
         synth.addEventListener(
@@ -108,6 +111,9 @@
   );
   el.autoScroll.addEventListener("change", () =>
     save({ autoScroll: el.autoScroll.checked })
+  );
+  el.paraButtons.addEventListener("change", () =>
+    save({ paraButtons: el.paraButtons.checked })
   );
 
   el.preview.addEventListener("click", () => {

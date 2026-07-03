@@ -9,6 +9,7 @@
     volume: 1,
     autoScroll: true,
     highlight: true,
+    paraButtons: true,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -30,6 +31,7 @@
     volumeVal: $("volume-val"),
     highlight: $("highlight"),
     autoScroll: $("autoScroll"),
+    paraButtons: $("paraButtons"),
     options: $("options"),
   };
 
@@ -72,6 +74,7 @@
       el.volume.value = s.volume;
       el.highlight.checked = !!s.highlight;
       el.autoScroll.checked = !!s.autoScroll;
+      el.paraButtons.checked = !!s.paraButtons;
       renderControlLabels();
       if (!populateVoices(s.voiceURI)) {
         synth.addEventListener(
@@ -219,6 +222,9 @@
   );
   el.autoScroll.addEventListener("change", () =>
     saveSetting("autoScroll", el.autoScroll.checked)
+  );
+  el.paraButtons.addEventListener("change", () =>
+    saveSetting("paraButtons", el.paraButtons.checked)
   );
   el.options.addEventListener("click", () => chrome.runtime.openOptionsPage());
 

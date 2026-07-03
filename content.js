@@ -30,6 +30,7 @@
     volume: 1,
     autoScroll: true,
     highlight: true,
+    paraButtons: true,
   };
   let settings = { ...DEFAULTS };
 
@@ -37,7 +38,7 @@
   const EXCLUDE_SELECTOR =
     "nav, header, footer, aside, form, script, style, noscript, " +
     "template, svg, [role='navigation'], [role='banner'], [role='contentinfo'], " +
-    "[aria-hidden='true'], .visually-hidden, .sr-only";
+    "[aria-hidden='true'], .visually-hidden, .sr-only, [data-readaloud-ui]";
   const BLOCK_SELECTOR =
     "p, h1, h2, h3, h4, h5, h6, li, blockquote, figcaption, dd, summary";
 
@@ -90,6 +91,7 @@
     for (const [k, { newValue }] of Object.entries(changes)) {
       if (k in settings) settings[k] = newValue;
     }
+    if ("paraButtons" in changes && !settings.paraButtons) hideButton();
   });
 
   // ---- content extraction ----
@@ -315,14 +317,26 @@
       }
       // no selection -> fall back to page
     }
-    const root = findContentRoot();
-    const blocks = collectBlocks(root, null);
     const all = [];
-    for (const el of blocks) {
+    for (const el of getPageBlocks()) {
       const { concat, map } = mapForElement(el);
-      if (concat.trim()) all.push(...chunksFromMap(concat, map));
+      if (!concat.trim()) continue;
+      const cs = chunksFromMap(concat, map);
+      for (const c of cs) c.block = el; // remember source paragraph
+      all.push(...cs);
     }
     return all;
+  }
+
+  // Content root is stable per page; cache it (recompute if detached).
+  let cachedRoot = null;
+  function contentRoot() {
+    if (cachedRoot && document.contains(cachedRoot)) return cachedRoot;
+    cachedRoot = findContentRoot();
+    return cachedRoot;
+  }
+  function getPageBlocks() {
+    return collectBlocks(contentRoot(), null);
   }
 
   // ---- highlight & scroll ----
@@ -427,6 +441,33 @@
     setTimeout(speakCurrent, 0);
   }
 
+  // Start reading from a specific paragraph element (the per-paragraph button).
+  function startFromBlock(block) {
+    hardStop();
+    chunks = buildChunks("page");
+    if (!chunks.length) {
+      report("empty");
+      return;
+    }
+    let at = chunks.findIndex((c) => c.block === block);
+    if (at < 0) {
+      // block not in the chunk list (e.g. dynamic DOM) — start at the first
+      // chunk that is at or after it in document order.
+      at = chunks.findIndex(
+        (c) =>
+          c.block &&
+          (c.block === block ||
+            block.compareDocumentPosition(c.block) &
+              Node.DOCUMENT_POSITION_FOLLOWING)
+      );
+    }
+    idx = at < 0 ? 0 : at;
+    speaking = true;
+    paused = false;
+    report();
+    setTimeout(speakCurrent, 0);
+  }
+
   function pause() {
     if (speaking && !paused) {
       synth.pause();
@@ -501,6 +542,122 @@
       /* popup may be closed */
     }
   }
+
+  // ---- per-paragraph "read from here" button ----
+  // A single floating button follows the paragraph under the cursor, so we
+  // never mutate page layout or manage one node per paragraph.
+  let paraBtn = null;
+  let hoverBlock = null;
+  let btnVisible = false;
+  let repositionRAF = 0;
+
+  function ensureButton() {
+    if (paraBtn) return paraBtn;
+    const b = document.createElement("button");
+    b.id = "readaloud-play-btn";
+    b.type = "button";
+    b.setAttribute("data-readaloud-ui", "");
+    b.setAttribute("aria-label", "Read aloud from here");
+    b.title = "Read aloud from here";
+    b.textContent = "▶"; // ▶
+    b.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    b.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (hoverBlock) startFromBlock(hoverBlock);
+    });
+    (document.documentElement || document.body).appendChild(b);
+    paraBtn = b;
+    return b;
+  }
+  function showButton() {
+    ensureButton();
+    if (!btnVisible) {
+      btnVisible = true;
+      paraBtn.classList.add("ra-visible");
+    }
+  }
+  function hideButton() {
+    if (btnVisible && paraBtn) {
+      btnVisible = false;
+      paraBtn.classList.remove("ra-visible");
+    }
+    hoverBlock = null;
+  }
+  function positionButton(block) {
+    let r;
+    try {
+      r = block.getBoundingClientRect();
+    } catch (_) {
+      return hideButton();
+    }
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    if (r.bottom < 4 || r.top > vh - 4) return hideButton();
+    const size = 26;
+    const gap = 8;
+    const b = ensureButton();
+    b.style.left = Math.max(4, r.left - size - gap) + "px";
+    b.style.top = Math.max(4, Math.min(r.top + 1, vh - size - 4)) + "px";
+  }
+
+  // Resolve the outermost readable block for a hovered node (matches the
+  // block that buildChunks() would emit, so "start from here" lines up).
+  function readableBlockFor(target) {
+    if (!target || !target.closest) return null;
+    if (target.closest("[data-readaloud-ui]")) return null;
+    const node = target.closest(BLOCK_SELECTOR);
+    if (!node) return null;
+    let outer = node;
+    let a = node.parentElement;
+    while (a) {
+      if (a.matches && a.matches(BLOCK_SELECTOR)) outer = a;
+      a = a.parentElement;
+    }
+    if (outer.closest(EXCLUDE_SELECTOR)) return null;
+    if (!outer.textContent || !outer.textContent.trim()) return null;
+    if (!isVisible(outer)) return null;
+    const root = contentRoot();
+    if (root && root !== document.body && root !== outer && !root.contains(outer))
+      return null;
+    return outer;
+  }
+
+  document.addEventListener(
+    "mouseover",
+    (e) => {
+      if (!settings.paraButtons) return;
+      const t = e.target;
+      if (t === paraBtn || (t && t.closest && t.closest("[data-readaloud-ui]")))
+        return; // over our own UI — keep it up
+      const block = readableBlockFor(t);
+      if (block) {
+        if (block !== hoverBlock) {
+          hoverBlock = block;
+          positionButton(block);
+        }
+        showButton();
+      } else {
+        hideButton();
+      }
+    },
+    true
+  );
+
+  function onScrollResize() {
+    if (!btnVisible || !hoverBlock || repositionRAF) return;
+    repositionRAF = requestAnimationFrame(() => {
+      repositionRAF = 0;
+      if (hoverBlock) positionButton(hoverBlock);
+    });
+  }
+  window.addEventListener("scroll", onScrollResize, {
+    passive: true,
+    capture: true,
+  });
+  window.addEventListener("resize", onScrollResize);
 
   // ---- messages ----
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {

@@ -12,6 +12,7 @@ const DEFAULTS = {
   volume: 1,
   autoScroll: true,
   highlight: true,
+  paraButtons: true,
 };
 
 chrome.runtime.onInstalled.addListener(() => {
