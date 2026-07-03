@@ -682,6 +682,32 @@
   // Cursor left the page (into browser chrome) — start the grace timer too.
   document.documentElement.addEventListener("mouseleave", scheduleHide);
 
+  // ---- keyboard: Space stops reading ----
+  function isEditableTarget(el) {
+    if (!el) return false;
+    if (el.isContentEditable) return true;
+    const tag = el.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+    const role = el.getAttribute && el.getAttribute("role");
+    return role === "textbox" || role === "searchbox";
+  }
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.code !== "Space" && e.key !== " ") return;
+      // Only intercept while actually reading; otherwise Space scrolls as usual.
+      if (!speaking) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // Never steal Space from a text field / editable area.
+      if (isEditableTarget(e.target) || isEditableTarget(document.activeElement))
+        return;
+      e.preventDefault(); // don't also scroll the page
+      e.stopPropagation();
+      stop();
+    },
+    true
+  );
+
   // ---- messages ----
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     switch (msg && msg.type) {
