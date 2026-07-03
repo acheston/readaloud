@@ -582,7 +582,7 @@
   }
   // Keep the button around for a grace period after the cursor leaves a
   // paragraph, so there's time to travel to it and click.
-  const HIDE_DELAY = 1500;
+  const HIDE_DELAY = 4000;
   let hideTimer = 0;
   function cancelHide() {
     if (hideTimer) {
